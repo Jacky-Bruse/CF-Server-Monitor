@@ -468,12 +468,13 @@ export default {
     const cron = event.cron;
     debug(`[Cron] 定时任务触发: ${cron}`);
 
-    const now = new Date();
+    const now = new Date(event.scheduledTime);
     const day = now.getUTCDay();
     const hour = now.getUTCHours();
     const minute = now.getUTCMinutes();
     
     if (cron === '*/1 * * * *') {
+      try {
       if (day === 0 && hour === 0 && minute < 5) {
         debug('[Cron] 每周日0:00-0:05表轮换期间，跳过离线节点检测');
       } else {
@@ -488,7 +489,13 @@ export default {
         await checkResourceAlerts(env, { siteSettings });
         debug('[Cron] 资源负载告警检测完成');
       }
-    } else if (cron === '0 * * * *') {
+      } catch (error) {
+        console.error('[Cron] 分钟任务失败:', error);
+        if (minute !== 0) throw error;
+        ctx.waitUntil(Promise.reject(error));
+      }
+    }
+    if (cron === '0 * * * *' || (cron === '*/1 * * * *' && minute === 0)) {
       if (day === 0 && hour === 0) {
         debug('[Cron] 开始执行每周数据清理任务（表轮换）');
         await weeklyCleanup(env.DB);
